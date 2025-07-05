@@ -1,103 +1,162 @@
-import Image from "next/image";
+'use client';
+
+import { useState } from 'react';
+import dynamic from 'next/dynamic';
+import { motion } from 'framer-motion';
+
+const MonacoEditor = dynamic(() => import('@monaco-editor/react'), { ssr: false });
+
+const languageOptions = [
+  { id: 63, name: 'JavaScript', monacoLang: 'javascript' },
+  { id: 71, name: 'Python', monacoLang: 'python' },
+  { id: 62, name: 'Java', monacoLang: 'java' },
+  { id: 54, name: 'C++', monacoLang: 'cpp' },
+  { id: 82, name: 'SQL', monacoLang: 'sql' },
+];
 
 export default function Home() {
-  return (
-    <div className="grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20 font-[family-name:var(--font-geist-sans)]">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="list-inside list-decimal text-sm/6 text-center sm:text-left font-[family-name:var(--font-geist-mono)]">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] px-1 py-0.5 rounded font-[family-name:var(--font-geist-mono)] font-semibold">
-              app/page.js
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
+  const [code, setCode] = useState('// Type your code here');
+  const [stdin, setStdin] = useState('');
+  const [output, setOutput] = useState('');
+  const [language, setLanguage] = useState(languageOptions[0]);
+  const [loading, setLoading] = useState(false);
+  const [status, setStatus] = useState('');
+  const [time, setTime] = useState('');
+  const [memory, setMemory] = useState('');
 
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+  const runCode = async () => {
+    setLoading(true);
+    setOutput('');
+    setStatus('Submitting...');
+    setTime('');
+    setMemory('');
+
+    const apiKey = process.env.NEXT_PUBLIC_JUDGE0_API_KEY;
+
+    try {
+      const submissionRes = await fetch(
+        'https://judge0-ce.p.rapidapi.com/submissions?base64_encoded=true&wait=true',
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'X-RapidAPI-Key': apiKey,
+            'X-RapidAPI-Host': 'judge0-ce.p.rapidapi.com',
+          },
+          body: JSON.stringify({
+            language_id: language.id,
+            source_code: btoa(code),
+            stdin: btoa(stdin),
+          }),
+        }
+      );
+
+      const result = await submissionRes.json();
+
+      setStatus(result.status.description || '');
+      setTime(result.time ? `${result.time}s` : '');
+      setMemory(result.memory ? `${(result.memory / 1024).toFixed(2)} KB` : '');
+
+      // Decode outputs safely
+      const decode = (str) => (str ? atob(str) : '');
+
+      const outputText = [
+        decode(result.compile_output),
+        decode(result.stdout),
+        decode(result.stderr),
+        result.message || '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      setOutput(outputText || 'No output');
+    } catch (err) {
+      setOutput('Error: ' + err.message);
+      setStatus('Error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-r from-purple-900 via-indigo-900 to-blue-900 text-white p-6 font-mono">
+      <motion.h1
+        initial={{ opacity: 0, y: -40 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.7 }}
+        className="text-4xl font-extrabold mb-8 text-center bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-blue-400 select-none"
+      >
+        🌈 Multi-language Compiler & Runner
+      </motion.h1>
+
+      <div className="max-w-5xl mx-auto space-y-6">
+        <div className="flex justify-between items-center">
+          <label className="text-lg font-semibold">Language:</label>
+          <select
+            value={language.id}
+            onChange={(e) =>
+              setLanguage(languageOptions.find((lang) => lang.id === +e.target.value))
+            }
+            className="bg-indigo-800 rounded-md px-3 py-2 text-white text-lg font-mono focus:outline-none"
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+            {languageOptions.map((lang) => (
+              <option key={lang.id} value={lang.id}>
+                {lang.name}
+              </option>
+            ))}
+          </select>
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
+
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5 }}
+          className="rounded-md overflow-hidden border border-indigo-700 shadow-lg shadow-indigo-900/50"
         >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
+          <MonacoEditor
+            height="320px"
+            language={language.monacoLang}
+            theme="vs-dark"
+            value={code}
+            onChange={(val) => setCode(val)}
+            options={{ fontSize: 16 }}
           />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
+        </motion.div>
+
+        <div className="flex flex-col">
+          <label className="mb-1 text-lg font-semibold">Standard Input (stdin):</label>
+          <textarea
+            rows={4}
+            value={stdin}
+            onChange={(e) => setStdin(e.target.value)}
+            className="resize-none rounded-md p-3 bg-indigo-800 text-white font-mono text-lg focus:outline-none focus:ring-2 focus:ring-purple-400"
+            placeholder="Enter any input your code expects here"
+          />
+        </div>
+
+        <motion.button
+          whileTap={{ scale: 0.95 }}
+          onClick={runCode}
+          disabled={loading}
+          className="w-full bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 py-3 rounded-md text-white text-xl font-bold shadow-lg hover:brightness-110 transition disabled:opacity-60"
         >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
+          {loading ? 'Running...' : 'Run Code'}
+        </motion.button>
+
+        <div className="flex justify-between mt-2 text-purple-300 font-mono text-lg select-none">
+          <span>Status: {status || 'Idle'}</span>
+          <span>Time: {time || '-'}</span>
+          <span>Memory: {memory || '-'}</span>
+        </div>
+
+        <motion.pre
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="bg-indigo-900 rounded-md p-4 min-h-[120px] whitespace-pre-wrap font-mono text-lg"
         >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+          {output}
+        </motion.pre>
+      </div>
     </div>
   );
 }
